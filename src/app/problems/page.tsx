@@ -14,9 +14,9 @@ const STATUSES = [
 ]
 
 type Filters = {
-  topic?: string,
-  difficulty?: string,
-  status?: string,
+  topic?: string[],
+  difficulty?: string[],
+  status?: string[],
 }
 
 type FilterKey = 'topic' | 'difficulty' | 'status'
@@ -26,15 +26,15 @@ function buildHref(current: Filters, key: FilterKey, value: string): string {
   const keys: FilterKey[] = ['topic', 'difficulty', 'status']
 
   for (const k of keys) {
-    if (k === key) continue
-    const v = current[k]
-    if (v !== undefined) {
-      next.set(k, v)
+    const values = toArray(current[k]) ?? []
+    if (k === key) {
+      const toggled = values.includes(value)
+        ? values.filter(v => v !== value)
+        : [...values, value]
+      for (const v of toggled) next.append(k, v)
+    } else {
+  for(const v of values)next.append(k,v)
     }
-  }
-
-  if (current[key] !== value) {
-    next.set(key, value)
   }
 
   const qs = next.toString()
@@ -52,7 +52,7 @@ function FilterRow({
 }: {
   label: string
   options: { value: string; label: string }[]
-  currentValue?: string
+  currentValue?: string[]
   field: FilterKey
   params: Filters
 }) {
@@ -63,7 +63,7 @@ function FilterRow({
         <Link
           key={o.value}
           href={buildHref(params, field, o.value)}
-          className={`${styles.filterBtn} ${currentValue === o.value ? styles.active : ''}`}
+          className={`${styles.filterBtn} ${currentValue?.includes(o.value) ? styles.active : ''}`}
         >
           {o.label}
         </Link>
@@ -72,19 +72,25 @@ function FilterRow({
   )
 }
 
+function toArray(v: string | string[] | undefined): string[] | undefined {
+  if (typeof v === 'string') return [v]
+  if (Array.isArray(v)) return v
+  return undefined
+}
+
 // ⭐ 注意这个 async —— 它是一个 Server Component，直接在组件里 await 数据库
 export default async function ProblemsPage({ searchParams }: Props) {
   const sp = await searchParams
 
-  const difficulty = typeof sp.difficulty === 'string' ? sp.difficulty : undefined
-  const topic = typeof sp.topic === 'string' ? sp.topic : undefined
-  const status = typeof sp.status === 'string' ? sp.status : undefined
+  const difficulty = toArray(sp.difficulty)
+  const topic = toArray(sp.topic)
+  const status = toArray(sp.status)
 
   const problems = await prisma.problem.findMany({
     where: {
-      difficulty: difficulty,
-      topic: topic,
-      status: status,
+      difficulty: difficulty ? { in: difficulty } : undefined,
+      topic: topic ? { in: topic } : undefined,
+      status: status ? { in: status } : undefined,
     },
     orderBy: { createdAt: 'desc' },
     include: { _count: { select: { attempts: true } } }
